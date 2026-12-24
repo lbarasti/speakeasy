@@ -1,14 +1,14 @@
 # speakeasy
 
 [![CI](https://github.com/lbarasti/speakeasy/actions/workflows/ci.yml/badge.svg)](https://github.com/lbarasti/speakeasy/actions/workflows/ci.yml)
-![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue)
 ![License](https://img.shields.io/github/license/lbarasti/speakeasy)
 
 > Running an AI coding agent, a long build, or a deploy? **Let a friendly voice notify you when a workflow needs your attention.**
 > <img src="assets/icon.svg" align="right" width="180"/>
 
-Speakeasy is a local TTS server for macOS that any tool, script, or agent can call with a single `curl`.
+Speakeasy is a local TTS server for macOS and Linux that any tool, script, or agent can call with a single `curl`.
 
 📢 It speaks notifications out loud so you can step away without missing a thing.
 
@@ -30,7 +30,7 @@ curl -X POST localhost:8300/notify \
 
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - Python 3.10–3.12
-- macOS with Apple Silicon
+- macOS with Apple Silicon (uses Kokoro MLX and `afplay`), or Linux (uses Kokoro ONNX and `pw-play`, `paplay`, `aplay`, or `ffplay`)
 
 ## Usage
 
@@ -158,9 +158,9 @@ While audio is playing, press any key to stop it immediately. `Ctrl-C` exits the
  { message: "..." }     │  │   speaker.py    │   │
                         │  │                 │   │
  POST /permission ─────>│  │ tts.py ─────┐   │   │
- { tool_name, ... }     │  │  Kokoro MLX │   │   │
-                        │  │             v   │   │
-                        │  │ playback.py ────────>   afplay (macOS)
+ { tool_name, ... }     │  │ Kokoro      │   │   │
+                        │  │ MLX / ONNX  v   │   │
+                        │  │ playback.py ────────>   afplay / pw-play / aplay / ffplay
                         │  └─────────────────┘   │
                         │                        │
              stdin ────>│  any key = interrupt   │
@@ -175,7 +175,7 @@ uv run pytest
 
 The tests mock TTS model loading, Anthropic calls, and audio playback, so they run quickly without downloading models or playing sound.
 
-There is also an opt-in integration test that loads the real Kokoro model and verifies WAV generation. It is skipped by default and only runs on macOS:
+There is also an opt-in integration test that loads the real Kokoro model and verifies WAV generation. It is skipped by default:
 
 ```bash
 SPEAKEASY_RUN_TTS_INTEGRATION=1 uv run pytest -m integration

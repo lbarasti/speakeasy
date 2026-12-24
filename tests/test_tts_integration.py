@@ -1,6 +1,5 @@
 import io
 import os
-import sys
 import wave
 
 import pytest
@@ -17,10 +16,6 @@ pytestmark = [
     pytest.mark.skipif(
         os.environ.get("SPEAKEASY_RUN_TTS_INTEGRATION") != "1",
         reason="set SPEAKEASY_RUN_TTS_INTEGRATION=1 to load the real TTS model",
-    ),
-    pytest.mark.skipif(
-        sys.platform != "darwin",
-        reason="real Kokoro MLX integration test requires macOS",
     ),
 ]
 
