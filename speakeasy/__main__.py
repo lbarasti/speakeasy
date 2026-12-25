@@ -93,20 +93,28 @@ def _run_setup_cli(argv: list[str]) -> None:
         prog="speakeasy setup",
         description="Download optional local TTS model weights",
     )
-    parser.add_argument("model", choices=["cosyvoice3"], help="Model to download")
+    parser.add_argument("model", choices=["cosyvoice3", "audio8"], help="Model to download")
     parser.add_argument(
         "--precision",
         choices=list(COSYVOICE_PRECISIONS),
-        default="int4",
-        help="ONNX quantization precision (default: int4)",
+        help="ONNX quantization precision (default: int4 for CosyVoice, int8 for Audio8)",
     )
     args = parser.parse_args(argv)
     try:
-        target = download_cosyvoice3(args.precision)
+        if args.model == "audio8":
+            from .providers.audio8 import download_audio8
+
+            if args.precision not in (None, "int8"):
+                parser.error("Audio8 only supports int8")
+            precision = "int8"
+            target = download_audio8()
+        else:
+            precision = args.precision or "int4"
+            target = download_cosyvoice3(precision)
     except VoiceError as exc:
         print(f"speakeasy setup: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
-    _print_json({"model": args.model, "precision": args.precision, "path": str(target)})
+    _print_json({"model": args.model, "precision": precision, "path": str(target)})
 
 
 def main() -> None:

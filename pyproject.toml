@@ -20,6 +20,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+audio8 = [
+    "onnxruntime>=1.22",
+    "tokenizers>=0.20,<1",
+    "soundfile>=0.12,<1",
+    "scipy>=1.10,<2",
+]
 cosyvoice = [
     "onnxruntime>=1.19.0",
     "tokenizers>=0.20.0,<1.0.0",

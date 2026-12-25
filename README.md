@@ -85,9 +85,38 @@ uv run speakeasy --model cosyvoice3 --mode directed --voice narrator \
 
 `[[pause:450]]` inserts exact silence (ms) across models. Use `[[em]]word[[/em]]` only in modes that support acting direction.
 
-**Audio8 is experimental** and hasn't been verified with live weights. Set
-`SPEAKEASY_AUDIO8_RUNTIME` to the upstream Edge0 `onnx_runtime_0_1b_int8`
-directory and `SPEAKEASY_AUDIO8_MODEL_DIR` to the downloaded INT8 model directory.
+### Audio8 0.1B (CPU, 44.1 kHz)
+
+Audio8 uses a saved 0.5–30 second reference WAV and its exact transcript.
+Use a voice you have permission to clone. The
+[Audio8 Community License v1.0](https://huggingface.co/Edge0/audio8-TTS-0.1B-ONNX-INT8/blob/main/LICENSE)
+requires a separate commercial license for entities with annual revenue of
+US$2 million or more.
+
+```bash
+uv sync --extra audio8 --extra cosyvoice
+uv run speakeasy setup audio8
+uv run speakeasy --model audio8 --voice narrator --seed 7 \
+  --out take.wav "All systems are online and ready."
+```
+
+Setup downloads the pinned [upstream runtime](https://github.com/Edge0-AI/Audio8_TTS/tree/7ccb2fa2f306de79077d1372d9ab18ab65dbe4cd/onnx_runtime_0_1b_int8)
+and INT8 model (about 820 MiB including the registration encoder) into
+`~/.cache/speakeasy` by default. Override the locations with
+`SPEAKEASY_AUDIO8_RUNTIME` and `SPEAKEASY_AUDIO8_MODEL_DIR`. Runtime source
+files must match the pinned checksums. After setup, synthesis runs offline.
+
+The server reuses the loaded model and the most recent registration. The
+first request with a voice or revised transcript takes longer. Both `/tts`
+and `/notify` accept, for example:
+
+```json
+{"model":"audio8","voice":"narrator","message":"All systems are online and ready.","settings":{"seed":7,"max_new_tokens":256}}
+```
+
+`max_new_tokens` caps output frames (about 21.5 frames per second). Audio8
+supports reference mode and pauses; acting direction and emphasis require
+CosyVoice directed mode.
 
 ```bash
 uv run speakeasy --stdout "Hello from Speakeasy" > hello.wav
