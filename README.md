@@ -53,8 +53,41 @@ uv run speakeasy [options] "<message>"
 
 Options:
 - `--personality <name>`: choose your voice
-- `--voices`: list voices and exit
+- `--model <id>`: TTS model (`kokoro`, `cosyvoice3`, `audio8`)
+- `--voice <id>`: saved voice profile ID (for cloning models) or Kokoro speaker ID
+- `--direction <text>`: acting/delivery direction for models that support it
+- `--mode <mode>`: generation mode (e.g., `directed`, `reference`)
+- `--seed <int>`: deterministic seed for stochastic models
+- `--speed <float>`: speech speed multiplier for models that support it
+- `--library <path>`: override voice library dir (default: repo `voices/` or `SPEAKEASY_HOME`)
+- `--voices`: list Kokoro preset voices and exit
+- `--models`: list models, capabilities, and availability as JSON and exit
+- `--out <path.wav>`: write WAV bytes to a file instead of playing audio
 - `--stdout`: write WAV bytes to stdout instead of playing audio
+
+### Voice library & optional models
+
+```bash
+# List models and capabilities (no weights loaded)
+uv run speakeasy models
+
+# Install optional CosyVoice 3 ONNX dependencies and download weights
+uv sync --extra cosyvoice
+uv run speakeasy setup cosyvoice3 --precision int4
+
+# Register a clean PCM WAV reference voice (0.5-60s)
+uv run speakeasy voice add narrator --sample ref.wav --transcript "Exact words spoken."
+
+# Generate speech with CosyVoice 3 (directed or reference mode)
+uv run speakeasy --model cosyvoice3 --mode directed --voice narrator \
+  --direction "Calm, warm, slightly slower" --out take.wav "All systems are online."
+```
+
+`[[pause:450]]` inserts exact silence (ms) across models. Use `[[em]]word[[/em]]` only in modes that support acting direction.
+
+**Audio8 is experimental** and hasn't been verified with live weights. Set
+`SPEAKEASY_AUDIO8_RUNTIME` to the upstream Edge0 `onnx_runtime_0_1b_int8`
+directory and `SPEAKEASY_AUDIO8_MODEL_DIR` to the downloaded INT8 model directory.
 
 ```bash
 uv run speakeasy --stdout "Hello from Speakeasy" > hello.wav
@@ -66,19 +99,42 @@ uv run speakeasy --stdout "Hello from Speakeasy" | ffmpeg -i - hello.mp3
 
 ## API
 
+### `GET /models`
+
+List registered TTS models, capabilities, settings schemas, and local availability without loading weights.
+
+### `GET /voices` / `GET /voices/{id}` / `POST /voices` / `POST /voices/{id}/transcript` / `DELETE /voices/{id}`
+
+Manage saved reference voice profiles stored in the repo-local `voices/` directory (gitignored; override with `SPEAKEASY_HOME` or `--library`).
+
+- `POST /voices` accepts `multipart/form-data` with `id`, `audio` (16/24-bit PCM WAV, 0.5–60s, max 36 MiB), optional `description`, and optional `transcript`.
+- `POST /voices/{id}/transcript` creates an immutable derived profile revision with an updated exact transcript.
+- `DELETE /voices/{id}` moves the profile to `voices/trash/`.
+
 ### `POST /notify`
 
-Speak a message aloud.
+Speak a message aloud. Accepts optional multi-model fields (`model`, `voice`, `direction`, `mode`, `speed`, `language`, `settings`):
 
 ```json
 { "message": "CI passed for PR 42" }
+```
+
+```json
+{
+  "message": "Stay sharp [[pause:300]] [[em]]tonight[[/em]].",
+  "model": "cosyvoice3",
+  "voice": "kokoro_demo",
+  "mode": "directed",
+  "direction": "Calm, warm, slightly slower",
+  "settings": { "seed": 7 }
+}
 ```
 
 Returns `{ "status": "ok" }` after playback completes.
 
 ### `POST /tts`
 
-Generate WAV audio and return it in the response without playing it.
+Generate WAV audio and return it in the response without playing it. Accepts the same optional fields as `/notify` (`model`, `voice`, `direction`, `mode`, `speed`, `language`, `settings`), and returns `X-Speakeasy-Model`, `X-Speakeasy-Duration`, `X-Speakeasy-Mode`, and `X-Speakeasy-Voice` headers when using the extended pipeline.
 
 ```json
 { "message": "CI passed for PR 42" }

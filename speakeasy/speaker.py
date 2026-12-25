@@ -21,7 +21,18 @@ def interrupt() -> None:
             dim("[interrupted]")
 
 
-def speak(text: str) -> None:
+def speak(
+    text: str,
+    *,
+    model: str | None = None,
+    voice: str | None = None,
+    direction: str = "",
+    mode: str | None = None,
+    speed: float | None = None,
+    language: str | None = None,
+    settings: dict[str, object] | None = None,
+    library: str | None = None,
+) -> None:
     global _cancel
     interrupt()
 
@@ -30,14 +41,42 @@ def speak(text: str) -> None:
         _cancel = cancel
 
     try:
-        personality = get_personality()
-        clean_text = strip_markdown(text)
-        wav_data = synthesize(
-            text=clean_text,
-            speaker=personality.speaker,
-            speed=personality.speed,
-            language=personality.language,
+        uses_extended = any(
+            (
+                model is not None and model != "kokoro",
+                voice is not None,
+                bool(direction.strip()),
+                mode is not None,
+                speed is not None,
+                language is not None,
+                bool(settings),
+                library is not None,
+                "[[" in text,
+            )
         )
+        if uses_extended:
+            from .engine import synthesize_speech
+
+            wav_data, _ = synthesize_speech(
+                text,
+                model=model,
+                voice=voice,
+                direction=direction,
+                mode=mode,
+                speed=speed,
+                language=language,
+                settings=settings,
+                library=library,
+            )
+        else:
+            personality = get_personality()
+            clean_text = strip_markdown(text)
+            wav_data = synthesize(
+                text=clean_text,
+                speaker=personality.speaker,
+                speed=personality.speed,
+                language=personality.language,
+            )
         if cancel.is_set():
             return
         play_audio(wav_data, cancel=cancel)
