@@ -129,6 +129,7 @@ class GenerationRequest:
     settings: dict[str, int | float] = field(default_factory=dict)
     reference_seconds: float = 0.0
     mode: str | None = None
+    reference_sha256: str | None = None
 
 
 class Provider(Protocol):

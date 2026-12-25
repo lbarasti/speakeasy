@@ -30,7 +30,7 @@ curl -X POST localhost:8300/notify \
 
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - Python 3.10–3.12
-- macOS with Apple Silicon (uses Kokoro MLX and `afplay`), or Linux (uses Kokoro ONNX and `pw-play`, `paplay`, `aplay`, or `ffplay`)
+- macOS 14+ with Apple Silicon (uses Kokoro MLX and `afplay`), or Linux (uses Kokoro ONNX and `pw-play`, `paplay`, `aplay`, or `ffplay`)
 
 ## Usage
 
@@ -96,6 +96,30 @@ uv run speakeasy --stdout "Hello from Speakeasy" | ffmpeg -i - hello.mp3
 
 > [!NOTE]
 > Speakeasy writes status messages to stderr, so stdout stays clean for raw audio data.
+
+### Tuning CosyVoice on CPU
+
+Use the server for repeated takes. It keeps the model loaded and reuses the
+last reference WAV's audio features in memory, including across script pauses.
+Each request still verifies the WAV checksum and generates fresh speech.
+
+Compare thread counts on your machine using a saved voice with a transcript:
+
+```bash
+uv run --extra cosyvoice python tools/benchmark_cosyvoice.py narrator --threads 2 4 6 8
+```
+
+Each thread count starts a fresh process. Compare `load_s` separately from
+`render_s` and check `audio_s` and `sha256` for output differences. Use
+`--mode directed` for a reference without a transcript. To use a chosen count,
+set `SPEAKEASY_COSYVOICE_THREADS` when starting the server, for example:
+
+```bash
+SPEAKEASY_COSYVOICE_THREADS=4 uv run --extra cosyvoice speakeasy
+```
+
+This setting affects only CosyVoice. Kokoro continues to use MLX on Apple
+Silicon and ONNX Runtime on Linux.
 
 ## API
 

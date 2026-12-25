@@ -161,6 +161,7 @@ def test_engine_synthesize_speech_with_mock_provider(
     assert meta["voice"] == "narrator"
     assert meta["settings"] == {"seed": 7, "top_p": 0.8, "top_k": 25}
     assert len(captured) == 2
+    assert captured[0].reference_sha256 == captured[1].reference_sha256 == meta["reference_sha256"]
     assert captured[0].text == "Hello"
     assert "Keep the reference speaker's voice and accent." in captured[0].direction
     assert "Vocal identity: Calm low" in captured[0].direction

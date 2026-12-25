@@ -124,6 +124,7 @@ def synthesize_speech(
                 settings=validated_settings,
                 reference_seconds=reference_seconds,
                 mode=resolved_mode,
+                reference_sha256=str(profile["reference_sha256"]) if profile else None,
             )
         )
         chunks.append((pcm, sr))

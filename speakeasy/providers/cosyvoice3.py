@@ -103,6 +103,19 @@ COSYVOICE3_SPEC = ModelSpec(
 )
 
 
+def _thread_count() -> int:
+    value = os.environ.get("SPEAKEASY_COSYVOICE_THREADS")
+    if value is None:
+        return min(os.cpu_count() or 4, 8)
+    try:
+        count = int(value)
+    except ValueError as exc:
+        raise VoiceError("SPEAKEASY_COSYVOICE_THREADS must be a positive integer") from exc
+    if count < 1:
+        raise VoiceError("SPEAKEASY_COSYVOICE_THREADS must be a positive integer")
+    return count
+
+
 def _precision() -> str:
     value = os.environ.get("SPEAKEASY_COSYVOICE_PRECISION", "int4").strip().lower()
     if value not in COSYVOICE_PRECISIONS:
@@ -304,8 +317,13 @@ def _ras_sampling(
     return top
 
 
+_ReferenceFeatures = tuple[list[int], np.ndarray, np.ndarray]
+
+
 class CosyVoice3Provider:
     """Apache-2.0 ONNX Runtime provider for Fun-CosyVoice3-0.5B-2512."""
+
+    _last_reference: tuple[str, _ReferenceFeatures] | None = None
 
     def __init__(self, model_dir: Path | None = None) -> None:
         problem = check_cosyvoice3_availability() if model_dir is None else None
@@ -317,12 +335,7 @@ class CosyVoice3Provider:
 
         folder = model_dir or cosyvoice_model_dir()
         device = os.environ.get("SPEAKEASY_COSYVOICE_DEVICE", "cpu").strip().lower()
-        threads = int(
-            os.environ.get(
-                "SPEAKEASY_COSYVOICE_THREADS",
-                str(max(1, min(os.cpu_count() or 4, 8))),
-            )
-        )
+        threads = _thread_count()
 
         self.tok = Tokenizer.from_file(str(folder / "tokenizer.json"))
         self.noise = np.load(folder / "flow_noise.npy")
@@ -504,18 +517,8 @@ class CosyVoice3Provider:
         f0 = _f0_predict(mel, self.f0p).astype(np.float32)
         return self._run("hift", mel=np.ascontiguousarray(mel), f0=f0)[0][0]
 
-    def render(self, request: GenerationRequest) -> tuple[bytes, int]:
-        if request.reference is None:
-            raise VoiceError("CosyVoice 3 requires a saved reference voice (--voice <id>)")
-        mode = request.mode or "directed"
-        seed = int(request.settings.get("seed", -1))
-        if seed < 0:
-            seed = secrets.randbelow(2147483648)
-        top_p = float(request.settings.get("top_p", 0.8))
-        top_k = int(request.settings.get("top_k", 25))
-        rng = np.random.default_rng(seed)
-
-        ref_wav, ref_sr = _read_wav_mono_float32(request.reference)
+    def _prepare_reference(self, path: Path) -> _ReferenceFeatures:
+        ref_wav, ref_sr = _read_wav_mono_float32(path)
         if len(ref_wav) / ref_sr > 30.0:
             raise VoiceError("CosyVoice 3 reference audio must be at most 30 seconds")
 
@@ -532,6 +535,30 @@ class CosyVoice3Provider:
         feat, tokens = feat[:, : 2 * n], tokens[:n].tolist()
         fb = _kaldi_fbank(w16)
         xvec = self._run("campplus", input=(fb - fb.mean(0, keepdims=True))[None])[0].reshape(1, -1)
+        return tokens, feat, xvec
+
+    def render(self, request: GenerationRequest) -> tuple[bytes, int]:
+        if request.reference is None:
+            raise VoiceError("CosyVoice 3 requires a saved reference voice (--voice <id>)")
+        mode = request.mode or "directed"
+        seed = int(request.settings.get("seed", -1))
+        if seed < 0:
+            seed = secrets.randbelow(2147483648)
+        top_p = float(request.settings.get("top_p", 0.8))
+        top_k = int(request.settings.get("top_k", 25))
+        rng = np.random.default_rng(seed)
+
+        # The library verifies the WAV digest on each request. Reuse only the
+        # audio features; transcript, direction and sampling remain per take.
+        digest = request.reference_sha256
+        cached = self._last_reference
+        if digest and cached and cached[0] == digest:
+            features = cached[1]
+        else:
+            features = self._prepare_reference(request.reference)
+            if digest:
+                self._last_reference = (digest, features)
+        tokens, feat, xvec = features
 
         if mode == "reference":
             if not request.transcript.strip():
